@@ -36,7 +36,7 @@ class SessionManager(context: Context) {
         set(value) = prefs.edit().putInt("signals_viewed_count", value).apply()
 
     fun getAllRequests(): MutableList<AccessRequest> {
-        val json = prefs.getString("access_requests_json", null)
+        val json = prefs.getString("access_requests_json", null) ?: return mutableListOf()
         val type = object : TypeToken<MutableList<AccessRequest>>() {}.type
         return gson.fromJson(json, type) ?: mutableListOf()
     }
@@ -45,14 +45,14 @@ class SessionManager(context: Context) {
         prefs.edit().putString("access_requests_json", gson.toJson(list)).apply()
     }
 
-    fun submitAccessRequest(name: String, phone: String, selectedPlan: PlanType): AccessRequest {
+    fun submitAccessRequest(name: String, phone: String, plan: PlanType): AccessRequest {
         val list = getAllRequests()
         val req = AccessRequest(
-            id = UUID.randomUUID().toString(),
-            username = name,
+            id = UUID.randomUUID().toString().take(8).uppercase(),
+            userName = name,
             userPhone = phone,
-            selectedPlan = selectedPlan,
-            status = RequestStatus.PENDING_ADMIN
+            selectedPlan = plan,
+            status = RequestStatus.PENDING_ADMIN_APPROVAL
         )
         list.add(0, req)
         saveAllRequests(list)
@@ -60,47 +60,48 @@ class SessionManager(context: Context) {
         return req
     }
 
-    fun adminApproveAndGenerateMpesaCode(requestId: String): AccessRequest? {
+    fun adminApproveAndGenerateMpesaCode(requestId: String) {
         val list = getAllRequests()
         val idx = list.indexOfFirst { it.id == requestId }
-        if (idx == -1) return null
-        val mpesaCode = "$OWNER_MPESA_NUMBER ($OWNER_MPESA_NAME)"
-        list[idx] = list[idx].copy(
-            status = RequestStatus.WAITING_MPESA_PAYMENT,
-            mpesaPaymentCode = mpesaCode
-        )
-        saveAllRequests(list)
-        return list[idx]
+        if (idx != -1) {
+            val mpesaCode = "$OWNER_MPESA_NUMBER ($OWNER_MPESA_NAME)"
+            list[idx] = list[idx].copy(
+                status = RequestStatus.WAITING_MPESA_PAYMENT,
+                mpesaPaymentCode = mpesaCode
+            )
+            saveAllRequests(list)
+        }
     }
 
-    fun submitPaymentProof(requestId: String, proofReference: String): AccessRequest? {
+    fun submitPaymentProof(requestId: String, proofReference: String) {
         val list = getAllRequests()
         val idx = list.indexOfFirst { it.id == requestId }
-        if (idx == -1) return null
-        list[idx] = list[idx].copy(
-            status = RequestStatus.PROOF_SUBMITTED,
-            paymentProofText = proofReference
-        )
-        saveAllRequests(list)
-        return list[idx]
+        if (idx != -1) {
+            list[idx] = list[idx].copy(
+                status = RequestStatus.PROOF_SUBMITTED,
+                paymentProofText = proofReference
+            )
+            saveAllRequests(list)
+        }
     }
 
-    fun adminValidateProofAndGenerateAccessCode(requestId: String): AccessRequest? {
+    fun adminValidateProofAndGenerateAccessCode(requestId: String) {
         val list = getAllRequests()
         val idx = list.indexOfFirst { it.id == requestId }
-        if (idx == -1) return null
-        val req = list[idx]
-        val now = System.currentTimeMillis()
-        val durationMillis = req.selectedPlan.durationDays * 24L * 60L * 1000L
-        val generatedAccessCode = "FAI-${req.selectedPlan.name.take(3)}-${(10000..99999).random()}"
-        list[idx] = req.copy(
-            status = RequestStatus.ACTIVE_ACCESS,
-            accessCode = generatedAccessCode,
-            activatedAtMillis = now,
-            expiresAtMillis = now + durationMillis
-        )
-        saveAllRequests(list)
-        return list[idx]
+        if (idx != -1) {
+            val req = list[idx]
+            val now = System.currentTimeMillis()
+            val durationMillis = req.selectedPlan.durationDays * 24L * 60L * 60L * 1000L
+            val generatedAccessCode = "FAI-${req.selectedPlan.name.take(3)}-${(10000..99999).random()}"
+
+            list[idx] = req.copy(
+                status = RequestStatus.ACTIVE_ACCESS,
+                accessCode = generatedAccessCode,
+                activatedAtMillis = now,
+                expiresAtMillis = now + durationMillis
+            )
+            saveAllRequests(list)
+        }
     }
 
     fun loginWithAccessCode(code: String): Result<AccessRequest> {
@@ -114,7 +115,7 @@ class SessionManager(context: Context) {
             list[idx] = req.copy(status = RequestStatus.EXPIRED)
             saveAllRequests(list)
             isLoggedInWithAccessCode = false
-            return Result.failure(Exception("O teu plano ${req.selectedPlan.title} EXPIROU."))
+            return Result.failure(Exception("O teu plano ${req.selectedPlan.title} EXPIROU. Renova para continuar."))
         }
         currentRequestId = req.id
         isLoggedInWithAccessCode = true
@@ -127,7 +128,8 @@ class SessionManager(context: Context) {
         val idx = list.indexOfFirst { it.id == id }
         if (idx == -1) return null
         val req = list[idx]
-        if (req.status == RequestStatus.ACTIVE_APPROVED) {
+
+        if (req.status == RequestStatus.ACTIVE_ACCESS && System.currentTimeMillis() > req.expiresAtMillis) {
             val expired = req.copy(status = RequestStatus.EXPIRED)
             list[idx] = expired
             saveAllRequests(list)
@@ -143,4 +145,3 @@ class SessionManager(context: Context) {
         prefs.edit().putString("user_feedbacks", entry).apply()
     }
 }
-
