@@ -15,7 +15,9 @@ class SessionManager(context: Context) {
 
     companion object {
         const val ADMIN_MASTER_PIN = "MZ2026ADMIN"
-    }
+    }        const val OWNER_MPESA_NAME = "Milton Inocêncio"
+        const val OWNER_MPESA_NUMBER = "84 201 9778"
+
 
     var riskAccepted: Boolean
         get() = prefs.getBoolean("risk_accepted", false)
@@ -62,13 +64,12 @@ class SessionManager(context: Context) {
         val list = getAllRequests()
         val idx = list.indexOfFirst { it.id == requestId }
         if (idx != -1) {
-            val mpesaCode = "MPESA-${(100000..999999).random()}"
-            list[idx] = list[idx].copy(
-                status = RequestStatus.WAITING_MPESA_PAYMENT,
-                mpesaPaymentCode = mpesaCode
-            )
-            saveAllRequests(list)
-        }
+                    val mpesaCode = "$OWNER_MPESA_NUMBER ($OWNER_MPESA_NAME)"
+        list[idx] = list[idx].copy(
+            status = RequestStatus.WAITING_MPESA_PAYMENT,
+            mpesaPaymentCode = mpesaCode
+        )
+        saveAllRequests(list)
     }
 
     fun submitPaymentProof(requestId: String, proofReference: String) {
