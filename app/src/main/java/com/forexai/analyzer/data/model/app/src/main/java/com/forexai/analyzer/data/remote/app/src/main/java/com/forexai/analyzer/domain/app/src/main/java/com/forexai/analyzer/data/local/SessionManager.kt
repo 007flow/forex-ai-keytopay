@@ -15,7 +15,7 @@ class SessionManager(context: Context) {
 
     companion object {
         const val ADMIN_MASTER_PIN = "MZ2026ADMIN"
-    }        const val OWNER_MPESA_NAME = "Milton Inocêncio"
+         const val OWNER_MPESA_NAME = "Milton Inocêncio"
         const val OWNER_MPESA_NUMBER = "84 201 9778"
 
 
@@ -144,3 +144,4 @@ class SessionManager(context: Context) {
         prefs.edit().putString("user_feedbacks", entry).apply()
     }
 }
+    }
